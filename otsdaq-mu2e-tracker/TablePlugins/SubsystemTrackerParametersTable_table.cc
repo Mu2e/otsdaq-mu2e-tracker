@@ -78,7 +78,7 @@ namespace ots{
 
   std::string SubsystemTrackerParametersTable::generateTrkStrawStatusShort(ConfigurationManager* configManager){
     std::stringstream stream;
-    stream << "# TrkStrawStatusShort"; // TODO append run numbers...?
+    stream << "TABLE TrkStrawStatusShort" << std::endl;
     stream << std::endl;
 
     ConfigurationTree tree = configManager->getNode("SubsystemTrackerChannelsTable");
@@ -97,7 +97,7 @@ namespace ots{
                        + std::to_string(strawid.panel())
                        + "_"
                        + std::to_string(strawid.straw());
-        stream << id << "," << "Disabled";
+        stream << id << "," << "Disabled" << std::endl;
       }
     }
 
