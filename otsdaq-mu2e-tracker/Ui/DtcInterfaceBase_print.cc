@@ -20,9 +20,6 @@ using namespace DTCLib;
 using namespace std;
 
 namespace mu2edaq {
-
-
-namespace mu2edaq {
 //-----------------------------------------------------------------------------
   void DtcInterface::PrintFireflyTemp(std::ostream& Stream) {
     int tmo_ms(50);
@@ -150,7 +147,6 @@ namespace mu2edaq {
     TLOG(TLVL_DEBUG) << std::format("-- END: rc:{}",rc);
     return rc;
   }
-};
 
 //-----------------------------------------------------------------------------
 // most of the time Link = -1 meaning 'all enabled links'
@@ -185,5 +181,5 @@ namespace mu2edaq {
 
     return 0;
   }
-};
+}
 #endif
