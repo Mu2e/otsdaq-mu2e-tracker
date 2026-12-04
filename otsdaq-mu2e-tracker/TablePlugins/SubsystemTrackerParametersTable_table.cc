@@ -30,6 +30,7 @@ namespace ots{
             auto content = this->generateTrkStrawStatusShort(configManager);
             out << content;
             out.close();
+						_table = content;
           }
           catch(const std::exception& e) {
             __SS__ << "Failed to write offline table "
@@ -44,15 +45,20 @@ namespace ots{
     }
   }
 
-/*
   std::string SubsystemTrackerParametersTable::getStructureAsJSON(const ConfigurationManager* configManager){
-    __SS__ << "TODO: implement getStructureAsJSON() for "
-           << getTableName()
-           << "'"
-           << __E__;
-    __SS_ONLY_THROW__;
+		std::string name = "TrkStrawStatusShort";
+		std::stringstream stream;
+		stream
+			<< "{"
+				<< "\"DbServiceTables\": {"
+					<< "\"" << name << "\": " << StringMacros::escapeJSONStringEntities(_table)
+				<< "}"
+			<< "}";
+		auto rv = stream.str();
+		return rv;
   }
 
+/*
   std::string SubsystemTrackerParametersTable::initPrereqsForARTDAQ(const ConfigurationManager* configManager){
     __SS__ << "TODO: implement initPrereqsForARTDAQ() for "
            << getTableName()

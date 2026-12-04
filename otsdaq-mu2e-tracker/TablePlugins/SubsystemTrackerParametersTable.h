@@ -28,7 +28,7 @@ namespace ots{
 
       // TableBase interface
       virtual void init(ConfigurationManager*) override;
-//    virtual std::string getStructureAsJSON(const ConfigurationManager*) override;
+      virtual std::string getStructureAsJSON(const ConfigurationManager*) override;
 //    virtual std::string initPrereqsForARTDAQ(const ConfigurationManager*) override;
 //    virtual std::string getFclValueForARTDAQ(const ConfigurationManager*, const std::string&) override;
 
@@ -36,6 +36,7 @@ namespace ots{
       std::string generateTrkStrawStatusShort(ConfigurationManager*);
 
     protected:
+      std::string _table;
       /**/
 
     private:
