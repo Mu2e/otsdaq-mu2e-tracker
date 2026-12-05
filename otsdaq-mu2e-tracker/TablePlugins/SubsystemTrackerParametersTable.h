@@ -7,6 +7,7 @@
 
 // stl
 #include <fstream>
+#include <map>
 #include <string>
 
 // offline
@@ -22,6 +23,8 @@ namespace ots{
     public:
       using Node = std::pair<std::string,ConfigurationTree>;
       using NodeList = std::vector<Node>;
+      using OnlinePanel = std::string;
+      using OfflinePanel = std::pair<uint16_t,uint16_t>;
 
       SubsystemTrackerParametersTable();
      ~SubsystemTrackerParametersTable(){ /**/ };
@@ -33,10 +36,12 @@ namespace ots{
 //    virtual std::string getFclValueForARTDAQ(const ConfigurationManager*, const std::string&) override;
 
       // supporting implementations
+      void buildPanelMap(ConfigurationManager*);
       std::string generateTrkStrawStatusShort(ConfigurationManager*);
 
     protected:
       std::string _table;
+      std::map<OnlinePanel, OfflinePanel> _panel_map;
       /**/
 
     private:

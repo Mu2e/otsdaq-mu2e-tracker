@@ -13,6 +13,8 @@ namespace ots{
     // locally lock filesystem access
 	  isFirstAppInContext_ = configManager->isOwnerFirstAppInContext();
     if (isFirstAppInContext_){
+			this->buildPanelMap(configManager);
+
       std::string path = getenv("DBSERVICE_ONLINE_PATH");
       if (0 < path.size()){
         path = path + std::string("/");
@@ -76,6 +78,18 @@ namespace ots{
   }
 */
 
+  void SubsystemTrackerParametersTable::buildPanelMap(ConfigurationManager* configManager){
+    ConfigurationTree tree = configManager->getNode("SubsystemTrackerPanelMapTable");
+		for (const auto& node: tree.getChildren()){
+			auto row = node.second;
+			auto mnid = row.getNode("MNID").getValue<std::string>();
+			auto plane = row.getNode("OfflinePlane").getValue<uint16_t>();
+			auto panel = row.getNode("OfflinePanel").getValue<uint16_t>();
+			// TODO: throw on overwrite?
+			_panel_map[mnid] = std::make_pair(plane, panel);
+		}
+	}
+
   std::string SubsystemTrackerParametersTable::generateTrkStrawStatusShort(ConfigurationManager* configManager){
     std::stringstream stream;
     stream << "TABLE TrkStrawStatusShort" << std::endl;
@@ -84,13 +98,22 @@ namespace ots{
     ConfigurationTree tree = configManager->getNode("SubsystemTrackerChannelsTable");
     NodeList nodes = tree.getChildren();
     for (const auto& node: nodes){
-      // auto label = node.first;
       auto config = node.second;
-      auto label = config.getNode("UID").getValue<std::string>(); // TODO is this the StrawId?
-      auto numeric = static_cast<uint16_t>(std::stoi(label));
-      auto strawid = mu2e::StrawId(numeric);
+
+			// map mnid to offline coordinates
+      auto mnid = config.getNode("GroupID").getValue<std::string>(); // MNID
+			auto offline = _panel_map.at(mnid);
+
+			// generate StrawId-TM using online channel supplement
+			auto plane = offline.first;
+			auto panel = offline.second;
+			auto straw = config.getNode("Channel").getValue<uint16_t>();
+      auto strawid = mu2e::StrawId(plane, panel, straw);
+
+			// actual mask
       auto enabled = config.getNode("Enabled").getValue<bool>();
 
+			// mark masked out channels
       if (!enabled){
         std::string id = std::to_string(strawid.plane())
                        + "_"
