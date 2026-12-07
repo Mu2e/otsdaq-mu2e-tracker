@@ -592,8 +592,8 @@ ROCTrackerInterface::initializeReadoutFromConfiguration()
 		    theConfigurationPath_));
 	const std::string parentDtcPath = theConfigurationPath_.substr(0, parentPosition);
 	const uint32_t    dtcId         = theXDAQContextConfigTree_.getNode(parentDtcPath)
-	                           .getNode("EventBuilderDTCID")
-	                           .getValue<uint32_t>();
+	                                      .getNode("EventBuilderDTCID")
+	                                      .getValue<uint32_t>();
 	if(dtcId > 0xffu)
 		throw std::runtime_error(std::format(
 		    "Init Readout: parent DTC EventBuilderDTCID={} is outside 0-255.", dtcId));
@@ -1415,13 +1415,13 @@ void ROCTrackerInterface::FindThresholds(__ARGS__)
 	            << " tolerance_mv=" << tolerance_mv << __E__;
 	std::vector<trkdaq::ThresholdSearchResult> details;
 	auto                                       n_failed = _roc->FindThresholds(
-        threshold_mv,
-        tolerance_mv,
-        dacs,
-        &details,
-        [this](size_t completed, size_t total) {
-            __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
-        });
+	    threshold_mv,
+	    tolerance_mv,
+	    dacs,
+	    &details,
+	    [this](size_t completed, size_t total) {
+		    __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
+	    });
 	__SET_ARG_OUT__("Threshold diagnostics", FormatSearchDetails(details));
 
 	__SET_ARG_OUT__("Failed count", std::to_string(n_failed));
@@ -2073,13 +2073,13 @@ void ROCTrackerInterface::FindAndSerializeThresholds(__ARGS__)
 	std::vector<DTCLib::roc_data_t>            dacs;
 	std::vector<trkdaq::ThresholdSearchResult> details;
 	auto                                       n_failed = _roc->FindThresholds(
-        threshold_mv,
-        tolerance_mv,
-        dacs,
-        &details,
-        [this](size_t completed, size_t total) {
-            __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
-        });
+	    threshold_mv,
+	    tolerance_mv,
+	    dacs,
+	    &details,
+	    [this](size_t completed, size_t total) {
+		    __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
+	    });
 	__SET_ARG_OUT__("Threshold diagnostics", FormatSearchDetails(details));
 	__SET_ARG_OUT__("Failed count", std::to_string(n_failed));
 	if(dacs.size() != 192 || details.size() != 192)

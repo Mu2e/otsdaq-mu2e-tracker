@@ -22,10 +22,10 @@ namespace ots
 ///	Commands (StateMachine=iteratePluginCommand&plugin=TrackerNoiseRun&pluginCommand=...):
 ///		Start            -> take the Iterator; replies noise_run_accepted=1
 ///		Stop             -> release after every submitted macro settles; replies
-///noise_run_stop_requested=1 		StopAcknowledge  -> same, but also clears "unresolved"
-///hardware operations (operator has checked the frontend) 		Halt             -> what
-///iterateHalt becomes while this plugin owns the Iterator (same as Stop) 	Status fields
-///appended to getIterationPlanStatus while owning: noise_run_*.
+/// noise_run_stop_requested=1 		StopAcknowledge  -> same, but also clears "unresolved"
+/// hardware operations (operator has checked the frontend) 		Halt             ->
+/// what iterateHalt becomes while this plugin owns the Iterator (same as Stop) 	Status
+/// fields appended to getIterationPlanStatus while owning: noise_run_*.
 class TrackerNoiseRunPlugin : public IteratorPluginVInterface
 {
   public:

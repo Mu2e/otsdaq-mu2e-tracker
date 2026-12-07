@@ -612,7 +612,7 @@ std::string getDeclaredFunctionHeader(const std::string& functionHeader,
 					}
 				}
 				break;  // argType found cleanly
-			}           // end argType find loop
+			}  // end argType find loop
 			argTypePos = fileContents.find(',', foundArgTypePos + argType.size());
 			__COUTTV__(argTypePos);
 			if(argTypePos == std::string::npos || argTypePos > argEndPos)
@@ -683,7 +683,7 @@ std::string getDeclaredFunctionHeader(const std::string& functionHeader,
 					}
 				}
 				break;  // argType found cleanly
-			}           // end argType find loop
+			}  // end argType find loop
 			argTypePos = fileContents.find(',', foundArgTypePos + argType.size());
 			__COUTTV__(argTypePos);
 			if(argTypePos == std::string::npos || argTypePos > argEndPos)
@@ -735,7 +735,7 @@ std::string getDeclaredFunctionHeader(const std::string& functionHeader,
 		   (prevNewLine != std::string::npos && prevComment < prevNewLine))
 			break;  // then ; is not in comment
 			        // else is in comment, so continue searching
-	}               // end search for semicolon loop
+	}  // end search for semicolon loop
 
 	// extract declared function header
 	std::string declaredFunctionHeader =
@@ -811,7 +811,7 @@ void ImportTrackerTestStand(int argc, char* argv[])
 	                                                "DtcInterface.hh",
 	                                                "DtcInterface.hh"};
 	std::vector<std::string> prepend             = {
-        "Ui_base", "Ui", "Ui_print", "Ui_ProgramRoc", "Ui_ControlRoc"};
+	    "Ui_base", "Ui", "Ui_print", "Ui_ProgramRoc", "Ui_ControlRoc"};
 	for(size_t i = 0; i < filesToImport.size(); i++)
 	{
 		std::string importFile = importPath + "/" + filesToImport[i];
@@ -866,8 +866,8 @@ void ImportTrackerTestStand(int argc, char* argv[])
 				       << outputFeMacroDeclarePath << __E__;
 				__SS_THROW__;
 			}
-			std::string outputFeMacroPath = exportPath + "/ROCTrackerInterface_" +
-			                                prepend[i] + "_registerFEMacros.icc";
+			std::string   outputFeMacroPath = exportPath + "/ROCTrackerInterface_" +
+			                                  prepend[i] + "_registerFEMacros.icc";
 			std::ofstream outputFeMacroRegisterFile(outputFeMacroPath);
 			if(!outputFeMacroRegisterFile.is_open())
 			{
@@ -974,7 +974,7 @@ void ImportTrackerTestStand(int argc, char* argv[])
 			{
 				// find the next function definition
 				size_t funcPos = fileContents.find(" DtcInterface::", pos);
-				pos            = funcPos +
+				pos = funcPos +
 				      functionNeedle.size();  // move past this point for next search
 				if(funcPos == std::string::npos)
 				{
@@ -1142,7 +1142,7 @@ void ImportTrackerTestStand(int argc, char* argv[])
 					// else //is a comment line to ignore
 
 					startFunc = startComment1 - 2;  // move before this comment line
-				}                                   // end comment extraction loop
+				}  // end comment extraction loop
 
 				__COUTTV__(functionComment);
 				__COUTTV__(functionDef);

@@ -25,8 +25,8 @@ inline std::string graphiteLines(const std::string& text, std::time_t timestamp)
 		throw std::runtime_error("Rate summary exceeds 16 KiB");
 	const auto j       = nlohmann::json::parse(text);
 	auto       require = [](bool ok, const char* message) {
-        if(!ok)
-            throw std::runtime_error(message);
+		if(!ok)
+			throw std::runtime_error(message);
 	};
 	auto number = [&](const nlohmann::json& value) {
 		require(value.is_number(), "Rate summary value is not numeric");
@@ -113,21 +113,21 @@ inline void sendGraphite(const std::string& lines)
 		throw std::runtime_error("Cannot create Graphite socket");
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
 	auto       writable = [&] {
-        for(;;)
-        {
-            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                  deadline - std::chrono::steady_clock::now())
-                                  .count();
-            if(left <= 0)
-                throw std::runtime_error("Graphite send timed out; not retried");
-            pollfd    p{socket.fd, POLLOUT, 0};
-            const int result = poll(&p, 1, static_cast<int>(left));
-            if(result < 0 && errno == EINTR)
-                continue;
-            if(result <= 0 || !(p.revents & POLLOUT))
-                throw std::runtime_error("Graphite socket unavailable; not retried");
-            return;
-        }
+		for(;;)
+		{
+			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+			                      deadline - std::chrono::steady_clock::now())
+			                      .count();
+			if(left <= 0)
+				throw std::runtime_error("Graphite send timed out; not retried");
+			pollfd    p{socket.fd, POLLOUT, 0};
+			const int result = poll(&p, 1, static_cast<int>(left));
+			if(result < 0 && errno == EINTR)
+				continue;
+			if(result <= 0 || !(p.revents & POLLOUT))
+				throw std::runtime_error("Graphite socket unavailable; not retried");
+			return;
+		}
 	};
 	if(connect(socket.fd, addresses.p->ai_addr, addresses.p->ai_addrlen) < 0)
 	{
