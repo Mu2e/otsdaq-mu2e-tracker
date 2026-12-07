@@ -167,7 +167,7 @@ void TrackerNoiseRunPlugin::initialize(IteratorPluginContext& context)
 {
 	ConfigurationManagerRW* configurationManager = context.configurationManager;
 	identity_                                    = tracker_noise_run::persistedIdentity(
-        ConfigurationManager::ACTIVE_GROUPS_FILENAME);
+	    ConfigurationManager::ACTIVE_GROUPS_FILENAME);
 	std::string errors;
 	configurationManager->init(&errors);
 	require(errors.empty(), errors);
@@ -301,8 +301,8 @@ void TrackerNoiseRunPlugin::initialize(IteratorPluginContext& context)
 	}
 	auto&       publisher = targets_.front();
 	const auto& macro     = info.at(publisher.supervisor)
-	                        .fes.at(publisher.uid)
-	                        .macros.at("ROC FEMacro - Publish Rate Summary");
+	                            .fes.at(publisher.uid)
+	                            .macros.at("ROC FEMacro - Publish Rate Summary");
 	require(macro.inputs.size() == 2 && macro.inputs[0].find("Target ROC or Mask") == 0 &&
 	            macro.inputs[1] == "Summary JSON",
 	        "Rates publisher not loaded or unsupported");
@@ -445,39 +445,39 @@ void TrackerNoiseRunPlugin::step(IteratorPluginContext& context)
 	const auto   start     = std::chrono::steady_clock::now();
 	unsigned int guardPass = 0;
 	const auto   summary   = tracker_noise_run::scan(
-        targets_,
-        [&](const tracker_noise_run::Target& target) {
-            unsigned int mask = 0;
-            for(int link : target.links)
-                mask |= 1u << (4 * link);
-            std::ostringstream value;
-            value << "0x" << std::hex << mask;
-            return runMacro(context,
-                            target,
-                            "ROC FEMacro - Measure Channel Rates",
-                            input(target.inputs.at(0), value.str()),
-                            target.outputs);
-        },
-        [&] {
-            guard(context);
-            if(guardPass++ == 0 && stopped())
-                throw std::runtime_error("NoiseRun Stop received before scan dispatch");
-        },
-        [&](const tracker_noise_run::Summary& result) {
-            const auto& target = targets_.front();
-            const auto  out    = runMacro(
-                context,
-                target,
-                "ROC FEMacro - Publish Rate Summary",
-                input(target.publisherInputs.at(0),
-                      std::to_string(target.links.front())) +
-                    ";" + input(target.publisherInputs.at(1), result.json(targets_)),
-                target.publisherOutputs);
-            require(tracker_noise_run::scalar(out.at("Published")) == 1 &&
-                        tracker_noise_run::scalar(out.at("Target ROC")) ==
-                            static_cast<unsigned int>(target.links.front()),
-                    "Publisher did not confirm Graphite send; not retried");
-        });
+	    targets_,
+	    [&](const tracker_noise_run::Target& target) {
+		    unsigned int mask = 0;
+		    for(int link : target.links)
+			    mask |= 1u << (4 * link);
+		    std::ostringstream value;
+		    value << "0x" << std::hex << mask;
+		    return runMacro(context,
+		                    target,
+		                    "ROC FEMacro - Measure Channel Rates",
+		                    input(target.inputs.at(0), value.str()),
+		                    target.outputs);
+	    },
+	    [&] {
+		    guard(context);
+		    if(guardPass++ == 0 && stopped())
+			    throw std::runtime_error("NoiseRun Stop received before scan dispatch");
+	    },
+	    [&](const tracker_noise_run::Summary& result) {
+		    const auto& target = targets_.front();
+		    const auto  out    = runMacro(
+		        context,
+		        target,
+		        "ROC FEMacro - Publish Rate Summary",
+		        input(target.publisherInputs.at(0),
+		              std::to_string(target.links.front())) +
+		            ";" + input(target.publisherInputs.at(1), result.json(targets_)),
+		        target.publisherOutputs);
+		    require(tracker_noise_run::scalar(out.at("Published")) == 1 &&
+		                tracker_noise_run::scalar(out.at("Target ROC")) ==
+		                    static_cast<unsigned int>(target.links.front()),
+		            "Publisher did not confirm Graphite send; not retried");
+	    });
 	{
 		std::lock_guard<std::mutex> lock(statusMutex_);
 		++scans_;

@@ -242,8 +242,6 @@ inline Summary scan(const std::vector<Target>&                   targets,
 inline std::chrono::steady_clock::time_point nextScan(
     std::chrono::steady_clock::time_point start,
     std::chrono::steady_clock::time_point end)
-{
-	return std::max(start + std::chrono::seconds(3), end);
-}
+{ return std::max(start + std::chrono::seconds(3), end); }
 }  // namespace tracker_noise_run
 }  // namespace ots
