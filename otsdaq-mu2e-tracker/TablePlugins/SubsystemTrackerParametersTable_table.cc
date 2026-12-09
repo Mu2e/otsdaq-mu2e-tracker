@@ -53,7 +53,8 @@ namespace ots{
 		stream
 			<< "{"
 				<< "\"DbServiceTables\": {"
-					<< "\"" << name << "\": " << StringMacros::escapeJSONStringEntities(_table)
+					<< "\"" << name << "\": "
+          << "\"" << StringMacros::escapeJSONStringEntities(_table) << "\""
 				<< "}"
 			<< "}";
 		auto rv = stream.str();
