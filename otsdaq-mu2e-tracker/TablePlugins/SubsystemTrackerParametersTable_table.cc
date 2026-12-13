@@ -52,7 +52,7 @@ namespace ots{
 		std::stringstream stream;
 		stream
 			<< "{"
-				<< "\"DbServiceTables\": {"
+				<< "\"DBServiceTables\": {"
 					<< "\"" << name << "\": "
           << "\"" << StringMacros::escapeJSONStringEntities(_table) << "\""
 				<< "}"
