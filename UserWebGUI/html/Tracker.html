@@ -18,6 +18,7 @@
 	<script type="text/JavaScript" src="/WebPath/UserWebPath/js/Mu2e.js"></script>
 	<script type="text/JavaScript" src="../js/TrackerHardware.js?v=20261107-rate-grey-1"></script>
 	<script type="text/JavaScript" src="../js/TrackerTestFlight.js?v=20261019-dtc-list-1"></script>
+	<script src="../js/TrackerReceiverStatus.js?v=20261204-1"></script>
 	<style>
 		.tracker-counters-scroll { overflow-x: auto; margin: 6px 0 16px; }
 		.tracker-counters-table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
@@ -32,6 +33,15 @@
 		.settings-table td.rate-masked { background: #e0e0e0; color: #666; }
 		.settings-table td.settings-value.rate-high { background: #ffd6d6; color: #a40000; font-weight: bold; }
 		.tracker-led-button:disabled { opacity: 0.5; cursor: default; }
+
+		.tracker-receiver-fail, .tracker-receiver-fail th, .tracker-receiver-fail td {
+			background: #fff0f1; color: #b00020;
+		}
+		.tracker-receiver-check-fail {
+			background: #ffd6d6 !important; color: #a40000 !important; font-weight: bold;
+		}
+		.tracker-receiver-summary { padding: 8px; border-radius: 4px; }
+		.tracker-receiver-pass { background: #edf8ef; color: #18783b; }
 	</style>
 
 	<script>
@@ -369,6 +379,93 @@
 				"<div class='placeholder-text'>No tracker DTCs were found.</div>";
 		}
 
+		function receiverStatusTarget(uid) {
+			try { return TrackerReceiverStatus.target(uid, Mu2eHardware, trackerDTCs()); }
+			catch (e) { return null; }
+		}
+
+		async function readROCReceiverStatus(uid, event) {
+			if (event) event.stopPropagation();
+			if (_globalBusy) return;
+			var target = receiverStatusTarget(uid);
+			var entryId = createOutputEntry();
+			if (!target) {
+				updateOutputEntry(entryId, "<div class='badValue'>Receiver Status is unavailable for " +
+					escapeHTML(uid) + ". Select an enabled ROC with Read DIGI Register support.</div>");
+				return;
+			}
+			beginDTCCommand(target.dtcUID, true);
+			setGlobalDisabled(true);
+			updateOutputEntry(entryId, "<div class='tracker-running'>Reading receiver alignment and error counters on " +
+				escapeHTML(uid) + "...</div>");
+			var success = false;
+			try {
+				var report = await TrackerReceiverStatus.read(target, Mu2eHardware.runMacro);
+				success = TrackerReceiverStatus.reportPassed(report);
+				updateOutputEntry(entryId, TrackerReceiverStatus.render(report));
+			} catch (e) {
+				updateOutputEntry(entryId, "<div class='badValue'>Receiver Status failed for " +
+					escapeHTML(uid) + ": " + escapeHTML(e.message || String(e)) + "</div>");
+			} finally {
+				finishDTCCommand(target.dtcUID, success, true);
+				setGlobalDisabled(false);
+				if (_selectedUID) renderSelection(_selectedUID);
+			}
+		}
+
+		function receiverStatusDTCEnabled(uid) {
+			return trackerDTCs().some(function (dtc) {
+				return dtc.name === uid && dtc.enabled && dtc.rocs.some(function (roc) {
+					return roc.enabled === "1";
+				});
+			});
+		}
+
+		async function readReceiverStatusScope(dtcUID, event) {
+			if (event) event.stopPropagation();
+			if (_globalBusy) return;
+			var entryId = createOutputEntry(), plan;
+			var label = dtcUID == null ? "Tracker" : dtcUID;
+			try {
+				var uids = dtcUID == null ? Mu2eHardware.getIncludedTrackerDTCs().slice() : [dtcUID];
+				plan = TrackerReceiverStatus.plan(uids, Mu2eHardware, trackerDTCs());
+			} catch (e) {
+				updateOutputEntry(entryId, "<div class='badValue'>Receiver Status: " + escapeHTML(e.message || String(e)) + "</div>");
+				return;
+			}
+			if (!plan.length) {
+				updateOutputEntry(entryId, "<div class='placeholder-text'>No included tracker DTCs found.</div>");
+				return;
+			}
+			var started = {}, finished = {};
+			plan.forEach(function (group) {
+				if (!group.skippedReason) { beginDTCCommand(group.uid, true); started[group.uid] = true; }
+			});
+			setGlobalDisabled(true);
+			function show(complete) { updateOutputEntry(entryId, TrackerReceiverStatus.renderPlan(plan, label, complete)); }
+			try {
+				show(false);
+				await TrackerReceiverStatus.readPlan(plan, Mu2eHardware.runMacro, function (group, done) {
+					if (done && started[group.uid] && !finished[group.uid]) {
+						finishDTCCommand(group.uid, TrackerReceiverStatus.groupPassed(group), true);
+						finished[group.uid] = true;
+						renderDTCGrid();
+					}
+					show(false);
+				});
+				show(true);
+			} catch (e) {
+				updateOutputEntry(entryId, TrackerReceiverStatus.renderPlan(plan, label, true) +
+					"<div class='badValue'>Receiver Status stopped: " + escapeHTML(e.message || String(e)) + "</div>");
+			} finally {
+				Object.keys(started).forEach(function (uid) {
+					if (!finished[uid]) finishDTCCommand(uid, false, true);
+				});
+				setGlobalDisabled(false);
+				if (_selectedUID) renderSelection(_selectedUID);
+			}
+		}
+
 		function rocLEDTarget(uid, turnOff) {
 			// Resolve one configured ROC only; never let the macro default to all links.
 			if (typeof uid !== "string" || typeof turnOff !== "boolean") return null;
@@ -511,6 +608,11 @@
 					escapeHTML(Mu2eHardware.macroDisplayName(name)) + "</button>";
 			}
 			if (deviceType === "roc") {
+				var receiverTarget = receiverStatusTarget(uid);
+				html += "<button type='button' class='macro-btn-primary tracker-receiver-button' " +
+					"title='Read and decode receiver alignment 0xB6 and CAL/HV errors 0xB8/0xB9 on this ROC' " +
+					(receiverTarget && !_globalBusy ? "" : "disabled ") +
+					"onclick=\"readROCReceiverStatus('" + escapeJS(uid) + "',event)\">Receiver Status</button>";
 				var turnLEDOff = _rocLEDLastCommand[uid] !== "off";
 				var ledAction = turnLEDOff ? "off" : "on";
 				var ledTarget = rocLEDTarget(uid, turnLEDOff);
@@ -520,6 +622,12 @@
 						"Restore normal KEY LED behavior on ") + escapeHTML(uid) + "' " +
 					(ledTarget && !_globalBusy ? "" : "disabled ") +
 					"onclick=\"toggleROCLED('" + escapeJS(uid) + "',event)\">LED " + ledAction + "</button>";
+			}
+			if (deviceType !== "roc") {
+				html += "<button type='button' class='macro-btn-primary tracker-receiver-dtc-button' " +
+					"title='Read receiver alignment and CAL/HV errors on enabled ROCs of this DTC' " +
+					(receiverStatusDTCEnabled(uid) && !_globalBusy ? "" : "disabled ") +
+					"onclick=\"readReceiverStatusScope('" + escapeJS(uid) + "',event)\">Receiver Status</button>";
 			}
 			html += actionGroupToggleButton(actionGroupKey, available.length);
 			html += "</div><div id='selectionInputs' class='tracker-selection-inputs'></div>";
@@ -650,6 +758,7 @@
 			"status": {
 				label: "Status", status: true
 			},
+			"receiver-status": {label: "Receiver Status", receiverStatus: true},
 			"preflight": {
 				label: "Preflight", macro: "ROC FEMacro - Preflight", allROCs: true,
 				preflight: true
@@ -691,6 +800,10 @@
 			if (available.indexOf("rate-masks") < 0) available.splice(Math.min(6, available.length), 0, "rate-masks");
 			if (available.indexOf("testflight") < 0) available.splice(2, 0, "testflight");
 			if (available.indexOf("rates-run") < 0) available.unshift("rates-run");
+			if (available.indexOf("receiver-status") < 0) available.push("receiver-status");
+			var preferredOrder = ["init-readout", "find-alignment", "set-thresholds", "preflight", "counters", "status", "receiver-status", "testflight"];
+			available = preferredOrder.filter(function (key) { return available.indexOf(key) >= 0; })
+				.concat(available.filter(function (key) { return preferredOrder.indexOf(key) < 0; }));
 			var visible = visibleActionNames(available, "tracker");
 			var html = "";
 			for (var i = 0; i < visible.length; ++i) {
@@ -1298,6 +1411,7 @@
 		}
 
 		function runGlobalAction(key, thresholdSettings, dtcUID) {
+			if (key === "receiver-status") return readReceiverStatusScope(null);
             if (key === "rates-run") { showTrackerRatesRunMenu(); return; }
 			if (_globalBusy) return;
 			var action = GLOBAL_ACTIONS[key];
