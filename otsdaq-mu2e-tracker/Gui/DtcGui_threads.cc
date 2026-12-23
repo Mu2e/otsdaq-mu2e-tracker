@@ -7,7 +7,7 @@ using namespace std;
 #include "TThread.h"
 #include "TStopwatch.h"
 
-#include "tracemf.h"
+#include "TRACE/tracemf.h"
 
 #define TRACE_NAME "DtcGui_threads"
 

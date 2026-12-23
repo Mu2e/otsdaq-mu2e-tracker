@@ -7,9 +7,11 @@
 #include <format>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <stdexcept>
 
 #include "otsdaq-mu2e-tracker/FEInterfaces/ROCTrackerInterface.h"
+#include "otsdaq-mu2e-tracker/FEInterfaces/TrackerRatePublisher.h"
 #include "otsdaq/ConfigurationInterface/ConfigurationManagerRW.h"
 #include "otsdaq/Macros/InterfacePluginMacros.h"
 
@@ -38,6 +40,18 @@ ROCTrackerInterface::ROCTrackerInterface(
 	                        std::vector<std::string>{"Value"},
 	                        1,
 	                        "" /* tooltip info here */);
+
+	registerFEMacroFunction(
+	    "Get DTC Counter Values",
+	    static_cast<FEVInterface::frontEndMacroFunction_t>(
+	        &ROCTrackerInterface::GetDTCCounterValues),
+	    std::vector<std::string>{},
+	    std::vector<std::string>{"Counter Values"},
+	    1,
+	    "Read four parent-DTC counters for each ROC link 0-5 as versioned JSON. "
+	    "Select one enabled ROC interface to route the request; no ROC transaction "
+	    "is performed. Reads are sequential, not an atomic snapshot. "
+	    "Does not reset counters or change DTC configuration.");
 
 	registerFEMacroFunction("Reset Counters",
 	                        static_cast<FEVInterface::frontEndMacroFunction_t>(
@@ -87,17 +101,39 @@ ROCTrackerInterface::ROCTrackerInterface(
 	    "" /* tooltip info here */);
 
 	registerFEMacroFunction(
+	    "Prepare external pulser run (tracker configuration)",
+	    static_cast<FEVInterface::frontEndMacroFunction_t>(
+	        &ROCTrackerInterface::PrepareExternalPulserRunConfigured),
+	    {"Modulo8 channel"},
+	    {"Summary"},
+	    1,
+	    "Read ExternalPulserDelayCounts (-d) and ExternalPulserWidthCounts (-y) "
+	    "from the configured SubsystemTrackerGlobalParametersTable. Both must "
+	    "be enabled valid integer counts. No hardware write until Start.");
+	registerFEMacroFunction(
+	    "Cancel external pulser run",
+	    static_cast<FEVInterface::frontEndMacroFunction_t>(
+	        &ROCTrackerInterface::CancelExternalPulserRun),
+	    {},
+	    {"Summary"},
+	    1,
+	    "Cancel a prepared external-pulser step and disable any scan-owned pulsing. "
+	    "Does not change masks, thresholds, or legacy manually enabled pulsing.");
+
+	registerFEMacroFunction(
 	    "Enable charge injection",
 	    static_cast<FEVInterface::frontEndMacroFunction_t>(
 	        &ROCTrackerInterface::EnableChargeInjection),
-	    std::vector<std::string>{"First channel mask", "Duty cycle", "Delay"},
+	    std::vector<std::string>{"First channel mask"},
 	    std::vector<std::string>{"Success"},
 	    1,
-	    "" /* tooltip info here */);
+	    "Enable the selected channel mask using only ExternalPulserDelayCounts and "
+	    "ExternalPulserWidthCounts from the configured tracker global table. "
+	    "Missing, disabled or invalid counts fail before any hardware write.");
 
 	registerFEMacroFunction("Disable charge injection",
 	                        static_cast<FEVInterface::frontEndMacroFunction_t>(
-	                            &ROCTrackerInterface::EnableChargeInjection),
+	                            &ROCTrackerInterface::DisableChargeInjection),
 	                        std::vector<std::string>{},
 	                        std::vector<std::string>{"Success"},
 	                        1,
@@ -344,6 +380,17 @@ ROCTrackerInterface::ROCTrackerInterface(
 	                        "" /* tooltip info here */);
 
 	registerFEMacroFunction(
+	    "Publish Rate Summary",
+	    static_cast<FEVInterface::frontEndMacroFunction_t>(
+	        &ROCTrackerInterface::PublishRateSummary),
+	    std::vector<std::string>{"Summary JSON"},
+	    std::vector<std::string>{"Published"},
+	    1,
+	    "Send a validated complete tracker rate summary to Graphite for Grafana. "
+	    "No ROC/DTC hardware access. Published=1 confirms TCP send, not database "
+	    "storage.");
+
+	registerFEMacroFunction(
 	    "Measure Channel Rates",
 	    static_cast<FEVInterface::frontEndMacroFunction_t>(
 	        &ROCTrackerInterface::MeasureChannelRates),
@@ -442,6 +489,17 @@ std::string ROCTrackerInterface::getFirmwareVersion(void)
 
 void ROCTrackerInterface::InitReadout(__ARGS__)
 {
+	const auto result = initializeReadoutFromConfiguration();
+	__SET_ARG_OUT__("Readout Mode", std::to_string(result.readoutMode));
+	__SET_ARG_OUT__("DTC ID", std::to_string(result.dtcId));
+	__SET_ARG_OUT__("Return Code", std::to_string(result.returnCode));
+	__SET_ARG_OUT__("Summary", result.summary);
+	requireReadoutInitialization(result);
+}
+
+ROCTrackerInterface::ReadoutInitialization
+ROCTrackerInterface::initializeReadoutFromConfiguration()
+{
 	static const std::string trackerGlobalTable =
 	    "/SubsystemTrackerGlobalParametersTable";
 	static const std::array<std::string, 11> requiredParameters = {"ROCReadoutMode",
@@ -534,8 +592,8 @@ void ROCTrackerInterface::InitReadout(__ARGS__)
 		    theConfigurationPath_));
 	const std::string parentDtcPath = theConfigurationPath_.substr(0, parentPosition);
 	const uint32_t    dtcId         = theXDAQContextConfigTree_.getNode(parentDtcPath)
-	                           .getNode("EventBuilderDTCID")
-	                           .getValue<uint32_t>();
+	                                      .getNode("EventBuilderDTCID")
+	                                      .getValue<uint32_t>();
 	if(dtcId > 0xffu)
 		throw std::runtime_error(std::format(
 		    "Init Readout: parent DTC EventBuilderDTCID={} is outside 0-255.", dtcId));
@@ -624,17 +682,19 @@ void ROCTrackerInterface::InitReadout(__ARGS__)
 	                                 eventWindowDelay5ns,
 	                                 readSettings,
 	                                 summary);
-	__SET_ARG_OUT__("Readout Mode", std::to_string(rocReadoutMode));
-	__SET_ARG_OUT__("DTC ID", std::to_string(dtcId));
-	__SET_ARG_OUT__("Return Code", std::to_string(rc));
-	__SET_ARG_OUT__("Summary", summary.str());
-	if(rc != 0)
+	return {rocReadoutMode, dtcId, rc, summary.str()};
+}
+
+void ROCTrackerInterface::requireReadoutInitialization(
+    const ReadoutInitialization& result) const
+{
+	if(result.returnCode != 0)
 		throw std::runtime_error(std::format(
 		    "Init Readout failed for ROC '{}' link {} with return code {}.\n{}",
 		    getInterfaceUID(),
 		    static_cast<unsigned int>(linkID_),
-		    rc,
-		    summary.str()));
+		    result.returnCode,
+		    result.summary));
 }
 
 void ROCTrackerInterface::ReadRegister(__ARGS__)
@@ -644,6 +704,31 @@ void ROCTrackerInterface::ReadRegister(__ARGS__)
 	__SET_ARG_OUT__("Value", std::to_string(rv));
 }
 
+void ROCTrackerInterface::GetDTCCounterValues(__ARGS__)
+{
+	auto dtc = getDTC();
+	// Fixed keys and uint32_t values need no string escaping. JSON avoids the
+	// FE macro transport's automatic "decimal (hex)" formatting of scalar outputs.
+	std::ostringstream values;
+	values.imbue(std::locale::classic());
+	values << "{\"schemaVersion\":1,\"links\":[";
+	for(size_t i = 0; i < DTCLib::DTC_ROC_Links.size(); ++i)
+	{
+		const auto link = DTCLib::DTC_ROC_Links[i];
+		if(i)
+			values << ",";
+		values << "{\"link\":" << static_cast<unsigned int>(link)
+		       << ",\"txEwm\":" << dtc->ReadTXEventWindowMarkerCount(link)
+		       << ",\"txDataRequest\":" << dtc->ReadTXDataRequestPacketCount(link)
+		       << ",\"txHeartbeat\":" << dtc->ReadTXHeartbeatPacketCount(link)
+		       << ",\"rxDataHeader\":" << dtc->ReadRXDataHeaderPacketCount(link) << "}";
+	}
+	values << "]}";
+	// Publish only a complete response; register-read exceptions propagate.
+	__SET_ARG_OUT__("Counter Values", values.str());
+}  // end GetDTCCounterValues()
+
+//========================================================================
 void ROCTrackerInterface::ResetCounters(__ARGS__)
 {
 	int rv = _roc->Reset();
@@ -703,18 +788,95 @@ void ROCTrackerInterface::MeasureThreshold(__ARGS__)
 	__SET_ARG_OUT__("Total", std::to_string(rvt));
 }
 
+void ROCTrackerInterface::PrepareExternalPulserRunConfigured(__ARGS__)
+{
+	const int channel = __GET_ARG_IN__("Modulo8 channel", int, -1);
+	externalPulserRun_.prepare(configuredExternalPulserSettings(channel));
+	__SET_ARG_OUT__(
+	    "Summary",
+	    "Source: SubsystemTrackerGlobalParametersTable; " + externalPulserRun_.summary());
+}
+
+tracker_external_pulser::Settings ROCTrackerInterface::configuredExternalPulserSettings(
+    int channel)
+{
+	return tracker_external_pulser::configuredSettings(
+	    channel, [&](const std::string& name) {
+		    const auto row = getConfigurationManager()->getNode(
+		        "/SubsystemTrackerGlobalParametersTable/" + name);
+		    if(!row.getNode("Status").getValue<bool>())
+			    throw std::runtime_error("External pulser: configured parameter " + name +
+			                             " is disabled");
+		    return row.getNode("ParameterValue").getValue<std::string>();
+	    });
+}
+
+void ROCTrackerInterface::CancelExternalPulserRun(__ARGS__)
+{
+	stopExternalPulserRun();
+	__SET_ARG_OUT__("Summary",
+	                "External pulser scan step cancelled; scan-owned pulsing disabled.");
+}
+
+void ROCTrackerInterface::startExternalPulserRun(bool initializeReadout)
+{
+	externalPulserRun_.start(
+	    [&](const tracker_external_pulser::Settings& p) {
+		    if(!_roc)
+			    throw std::runtime_error("External pulser: ROC is not ready");
+		    if(initializeReadout)
+		    {
+			    const auto result = initializeReadoutFromConfiguration();
+			    requireReadoutInitialization(result);
+			    __FE_COUT__ << "External pulser InitReadout completed run="
+			                << externalPulserRunNumber_ << " ROC=" << getInterfaceUID()
+			                << " mode=" << result.readoutMode
+			                << " dtc_id=" << result.dtcId << __E__;
+		    }
+		    const int rc =
+		        _roc->EnableChargeInjection(p.mask, p.highTicks, p.period, 0, std::cout);
+		    if(rc != 0)
+			    throw std::runtime_error("External pulser enable failed, rc=" +
+			                             std::to_string(rc));
+	    },
+	    [&] {
+		    if(!_roc)
+			    throw std::runtime_error("External pulser: ROC is not ready for cleanup");
+		    const int rc = _roc->DisableChargeInjection(0, std::cout);
+		    if(rc != 0)
+			    throw std::runtime_error("External pulser disable failed, rc=" +
+			                             std::to_string(rc));
+	    });
+	if(externalPulserRun_.active())
+		__FE_COUT__ << "External pulser run=" << externalPulserRunNumber_ << " "
+		            << externalPulserRun_.summary() << __E__;
+}
+
+void ROCTrackerInterface::stopExternalPulserRun(bool clearPrepared)
+{
+	externalPulserRun_.stop(
+	    [&] {
+		    if(!_roc)
+			    throw std::runtime_error("External pulser: ROC is not ready for cleanup");
+		    const int rc = _roc->DisableChargeInjection(0, std::cout);
+		    if(rc != 0)
+			    throw std::runtime_error("External pulser disable failed, rc=" +
+			                             std::to_string(rc));
+	    },
+	    clearPrepared);
+}
+
 void ROCTrackerInterface::EnableChargeInjection(__ARGS__)
 {
-	int first_channel_mask = __GET_ARG_IN__("First channel mask", int, 0x10);
-	int duty_cycle         = __GET_ARG_IN__("Duty cycle", int, 10);
-	int delay              = __GET_ARG_IN__("Delay", int, 1000);
-	int print_level        = 0;
+	int        first_channel_mask = __GET_ARG_IN__("First channel mask", int, 0x10);
+	const auto pulse              = configuredExternalPulserSettings(0);
+	int        print_level        = 0;
 	trkdaq::NullStream null;
 	auto               stream = std::ostream(&null);
 
 	__FE_COUT__ << "ejc: ROCTrackerInterface::EnableChargeInjection" << __E__;
 	auto rv = _roc->EnableChargeInjection(
-	    first_channel_mask, duty_cycle, delay, print_level, stream);
+	    first_channel_mask, pulse.highTicks, pulse.period, print_level, stream);
 	__SET_ARG_OUT__("Success", std::to_string(rv));
 }
 
@@ -1253,13 +1415,13 @@ void ROCTrackerInterface::FindThresholds(__ARGS__)
 	            << " tolerance_mv=" << tolerance_mv << __E__;
 	std::vector<trkdaq::ThresholdSearchResult> details;
 	auto                                       n_failed = _roc->FindThresholds(
-        threshold_mv,
-        tolerance_mv,
-        dacs,
-        &details,
-        [this](size_t completed, size_t total) {
-            __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
-        });
+	    threshold_mv,
+	    tolerance_mv,
+	    dacs,
+	    &details,
+	    [this](size_t completed, size_t total) {
+		    __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
+	    });
 	__SET_ARG_OUT__("Threshold diagnostics", FormatSearchDetails(details));
 
 	__SET_ARG_OUT__("Failed count", std::to_string(n_failed));
@@ -1553,6 +1715,14 @@ std::string ROCTrackerInterface::FormatRatesTable(
 	return table.str();
 }
 
+void ROCTrackerInterface::PublishRateSummary(__ARGS__)
+{
+	const auto summary = __GET_ARG_IN__("Summary JSON", std::string, "");
+	const auto lines   = tracker_rates::graphiteLines(summary, std::time(nullptr));
+	tracker_rates::sendGraphite(lines);
+	__SET_ARG_OUT__("Published", "1");
+}
+
 void ROCTrackerInterface::MeasureChannelRates(__ARGS__)
 {
 	constexpr uint16_t tdc_mode = 0;  // Use the existing rate-measurement default.
@@ -1632,10 +1802,10 @@ void ROCTrackerInterface::configure(void)
 	auto config = nlohmann::basic_json(NULL);
 	try
 	{
-		__CFG_COUT__
-		    << "Tracker configure, first configure back-end communication with DTC... "
-		    << __E__;
-		ROCPolarFireCoreInterface::configure();
+		__CFG_COUT__ << "Tracker configure: reset DTC link-loss counter only... "
+		             << __E__;
+		// Tracker Configure intentionally leaves the ROC delay untouched.
+		resetDTCLinkLossCounter();
 
 		//__COUT_INFO__ << "Tracker configure, next configure front-end... " << __E__;
 		//__COUT_INFO__ << "..... write parameter 1 = " << TrackerParameter_1_ << __E__;
@@ -1667,16 +1837,30 @@ void ROCTrackerInterface::configure(void)
 
 void ROCTrackerInterface::start(std::string runNumber)
 {
-	//	DataProducerBase::registerToBuffer();
-
-	return;
+	externalPulserRunNumber_ = runNumber;
+	startExternalPulserRun(true);
 }
 
 bool ROCTrackerInterface::running(void) { return true; }
 
-void ROCTrackerInterface::stop()  // runNumber)
+void ROCTrackerInterface::stop() { stopExternalPulserRun(); }
+
+void ROCTrackerInterface::halt()
 {
-	return;
+	ROCPolarFireCoreInterface::halt();
+	stopExternalPulserRun();
+}
+
+void ROCTrackerInterface::pause()
+{
+	stopExternalPulserRun(false);
+	ROCPolarFireCoreInterface::pause();
+}
+
+void ROCTrackerInterface::resume()
+{
+	ROCPolarFireCoreInterface::resume();
+	startExternalPulserRun();
 }
 
 // return false to stop workloop thread
@@ -1889,13 +2073,13 @@ void ROCTrackerInterface::FindAndSerializeThresholds(__ARGS__)
 	std::vector<DTCLib::roc_data_t>            dacs;
 	std::vector<trkdaq::ThresholdSearchResult> details;
 	auto                                       n_failed = _roc->FindThresholds(
-        threshold_mv,
-        tolerance_mv,
-        dacs,
-        &details,
-        [this](size_t completed, size_t total) {
-            __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
-        });
+	    threshold_mv,
+	    tolerance_mv,
+	    dacs,
+	    &details,
+	    [this](size_t completed, size_t total) {
+		    __SET_PCT_DONE__(std::min<size_t>(99, 100 * completed / total));
+	    });
 	__SET_ARG_OUT__("Threshold diagnostics", FormatSearchDetails(details));
 	__SET_ARG_OUT__("Failed count", std::to_string(n_failed));
 	if(dacs.size() != 192 || details.size() != 192)
