@@ -5,6 +5,7 @@ cet_build_plugin(SubsystemTrackerParametersTable otsdaq::table
     otsdaq::SlowControlsTableBase
     otsdaq::XDAQContextTable
     Offline::DataProducts
+    ROOT::Core
 )
 
 install_headers()
